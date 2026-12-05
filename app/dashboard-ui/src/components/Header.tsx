@@ -32,7 +32,8 @@ export default function Header() {
 
         {count > 0 && (
           <div className="ml-1 hidden items-center gap-3 md:flex">
-            <Fact value={`${agg.running ?? "?"} of ${agg.present ?? count}`} label="bridged" />
+            <Fact value={`${agg.running == null ? "?" : agg.running - (agg.degraded ?? 0)} of ${agg.present ?? count}`} label="bridged" />
+            {(agg.lingering ?? 0) > 0 && <Fact value={String(agg.lingering)} label="waiting to reconnect" />}
             <Fact value={String(Math.round(agg.reports_per_s ?? 0))} label="reports a second" />
             {agg.master_enabled === false && <Fact value="off" label="bridging" tone="var(--color-bad)" />}
             {remoteCount > 0 && (
