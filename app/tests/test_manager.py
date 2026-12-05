@@ -2047,6 +2047,43 @@ class TestDisconnectLinger(_Base):
         self.assertLessEqual(m._next_interval(), 2.0)
         self.assertGreaterEqual(m._next_interval(), 0.1)
 
+    def test_an_overdue_short_linger_is_not_overslept(self):
+        """A 5 s linger whose deadline passes while a pass is enumerating
+        must be acted on at once, not after the 12 s offline deadline."""
+        m = self.make(hotplug_interval=5.0, linger_s=5.0, gone_grace=3.0,
+                      offline_grace=12.0)
+        self.lingering(m, at_ago=4.9)
+        self.assertIn(A, m._linger_until)
+        # The pass that wrote the deadline ended just after it: both it and
+        # the 5 s candidate are behind us, the 12 s one is still ahead.
+        first = time.monotonic() - 5.05
+        m._offline_since[A] = first
+        m._linger_until[A] = first + 5.0
+        self.assertAlmostEqual(m._next_interval(), 0.1, places=2)
+
+    def test_a_stop_during_a_pass_leaves_no_clock_behind(self):
+        """stop() between a pass's snapshot and its writes must not have its
+        clocks written back: orphaned, they would hold the watcher at 10 Hz."""
+        m = self.make(hotplug_interval=5.0, linger_s=120.0)
+        self.lingering(m, at_ago=10.0)
+        real = m._refresh_present
+
+        def stop_midway(*a, **k):
+            # The first half of a stop() on another thread: the bridge and
+            # its clocks are dropped under the lock, the child not killed yet.
+            out = real(*a, **k)
+            with m._lock:
+                m._bridges.pop(A, None)
+                m._offline_since.pop(A, None)
+                m._linger_until.pop(A, None)
+            return out
+
+        m._refresh_present = stop_midway
+        m.poll_once()
+        self.assertNotIn(A, m._offline_since)
+        self.assertNotIn(A, m._linger_until)
+        self.assertAlmostEqual(m._next_interval(), 5.0, places=2)
+
     def test_a_stop_clears_the_countdown(self):
         m = self.make(linger_s=120.0)
         self.lingering(m, at_ago=10.0)

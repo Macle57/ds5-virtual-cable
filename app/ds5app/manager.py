@@ -1812,10 +1812,19 @@ class BridgeManager:
                 # the link died, not when this pass happened to look.
                 stamped = snaps[serial].get("offline_since")
                 with self._lock:
-                    if stamped is None:
+                    # A stop() that ran while this pass was enumerating has
+                    # already dropped the bridge and its clocks. Writing them
+                    # back would orphan them, and an orphaned clock past its
+                    # deadline keeps `_next_interval` at 10 Hz for good.
+                    stale = self._bridges.get(serial) is not b
+                    if stale:
+                        first = None
+                    elif stamped is None:
                         first = self._offline_since.setdefault(serial, now)
                     else:
                         first = self._offline_since[serial] = stamped
+                if stale:
+                    continue
                 # Rule 5's second witness: enumeration, or -- for a pad that
                 # still enumerates (charging on a cable) or one the whitelist
                 # lets us see through its cloak -- the PnP tree saying the
@@ -1846,6 +1855,8 @@ class BridgeManager:
                 if linger > 0:
                     lingering = True
                     with self._lock:
+                        if self._bridges.get(serial) is not b:
+                            continue
                         fresh = serial not in self._linger_until
                         self._linger_until[serial] = first + waited
                     if fresh:
@@ -1996,18 +2007,26 @@ class BridgeManager:
         controller that is still enumerated: waking early costs one enumeration
         and the pass simply decides not to act yet.
 
-        With `linger_s` on, the deadline is the earliest of the two a
-        lingering bridge can have (rule 8 in `poll_once`) that is still ahead
-        -- never `gone_grace`, which would turn a two-minute linger into two
-        minutes of passes ten times a second.
+        With `linger_s` on, the deadline is the one the last pass wrote for
+        a lingering bridge (rule 8 in `poll_once`), even when it is already
+        past: a pass that took a while to enumerate can end just after it,
+        and skipping it would let the linger overrun by a whole interval.
+        Before a pass has written one, it is the earliest of the two a
+        lingering bridge can have that is still ahead -- never `gone_grace`,
+        which would turn a two-minute linger into two minutes of passes ten
+        times a second. Only bridges that still exist count.
         """
         now = time.monotonic()
         with self._lock:
-            starts = list(self._offline_since.values())
+            starts = [(s, f) for s, f in self._offline_since.items()
+                      if s in self._bridges]
+            until = dict(self._linger_until)
         linger = self.linger_s
         soonest = self.hotplug_interval
-        for first in starts:
-            if linger > 0:
+        for serial, first in starts:
+            if linger > 0 and serial in until:
+                deadline = until[serial]
+            elif linger > 0:
                 ahead = [d for d in (
                     first + max(linger, min(self.gone_grace,
                                             self.offline_grace)),

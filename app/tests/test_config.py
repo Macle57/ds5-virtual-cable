@@ -692,6 +692,10 @@ class DisconnectLingerTests(_Temp):
         self.assertEqual(secs(float("inf")), 3600)
         self.assertEqual(secs(90.4), 90)
         self.assertEqual(secs("600"), 600)
+        # A huge JSON integer is still "as long as you allow", not a crash
+        # (float() of it overflows).
+        self.assertEqual(secs(10 ** 400), 3600)
+        self.assertEqual(secs(-(10 ** 400)), 5)
 
     def test_garbage_degrades_to_the_defaults(self):
         def dl(raw):

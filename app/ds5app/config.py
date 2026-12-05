@@ -1291,9 +1291,11 @@ def _as_clamped_int(value: object, default: int, lo: int, hi: int) -> int:
     not "the default". Non-numbers (and bools) still become the default."""
     if isinstance(value, bool) or value is None:
         return default
+    if isinstance(value, int):      # exact; float() overflows past ~1e308
+        return max(lo, min(hi, value))
     try:
         v = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     if v != v:                      # NaN
         return default

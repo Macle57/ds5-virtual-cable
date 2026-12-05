@@ -582,6 +582,14 @@ class TrayApp:
         and this callback runs on the dashboard's HTTP thread.
         """
         self.cfg = cfg
+        # Keep-connected-after-disconnect, here and not in `apply`: it only
+        # stores a number and wakes the watcher, and `_work` drops a second
+        # save that arrives while the first is still running. The watcher
+        # reads it on every pass, so a bridge already waiting is judged by
+        # the new value.
+        linger = getattr(cfg, "disconnect_linger", None)
+        if linger is not None:
+            self.mgr.set_linger(linger.linger_s())
 
         def apply():
             if self.mgr.master_enabled != bool(cfg.enabled):
@@ -594,11 +602,6 @@ class TrayApp:
                 if self.mgr.is_hiding(serial) != bool(cc.hide_bluetooth):
                     self.mgr.set_hide_bluetooth(serial, bool(cc.hide_bluetooth))
             self.mgr.hide_default = bool(cfg.hide_bluetooth_default)
-            # Keep-connected-after-disconnect: read on every hotplug pass, so
-            # a bridge that is already waiting is judged by the new value.
-            linger = getattr(cfg, "disconnect_linger", None)
-            if linger is not None:
-                self.mgr.set_linger(linger.linger_s())
             # Autostart: the registry normally wins (`_reconcile_autostart`),
             # but a saved checkbox is the user speaking, same as the menu row.
             try:
