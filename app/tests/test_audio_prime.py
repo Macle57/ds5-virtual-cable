@@ -160,6 +160,49 @@ class Waiting(_Quiet):
         self.assertGreaterEqual(c.t, 5.0)
         self.assertNotIn(P.SETTLE_S, c.sleeps[-1:])  # no settle: it is old
 
+    def test_an_endpoint_faster_than_the_attach_report_is_still_new(self):
+        # `expect` ran before the attach, when nothing was active; Windows
+        # built the endpoint before the bridge said "attached". It is the new
+        # pad's at once, not after a `wait_s` of looking for something newer.
+        c = Clock()
+        audio = FakeAudio(c, [(0.0, []), (1.0, [ep("pad", PAD1)])])
+        p = primer(audio, c, wait_s=10.0, settle_s=0.0)
+        p.expect("d42f")
+        c.t = 1.5                                    # the attach report
+        self.assertEqual(p.run("d42f"), ["pad"])
+        self.assertEqual(c.t, 1.5)
+
+    def test_two_runs_in_flight_each_get_their_own_endpoint(self):
+        # Two pads bridged together: both snapshots are empty, pad 1's
+        # endpoint appears first. The run that sees it takes it; the other
+        # waits for pad 2's instead of settling for pad 1's as well.
+        c = Clock()
+        audio = FakeAudio(c, [(0.0, []), (0.5, [ep("one", PAD1)]),
+                              (2.0, [ep("one", PAD1), ep("two", PAD2)])])
+        got = {}
+        nested = []
+
+        def sleep(s):
+            c.sleep(s)
+            if not nested:                           # run a lands mid-wait
+                nested.append(1)
+                got["a"] = p.run("a")
+
+        p = primer(audio, c, sleep=sleep, settle_s=0.0)
+        p.expect("a")
+        p.expect("b")
+        got["b"] = p.run("b")
+        self.assertEqual(got, {"a": ["one"], "b": ["two"]})
+        self.assertEqual(sorted(audio.primed), ["one", "two"])
+        self.assertEqual(p._claimed, set())          # cleared when idle
+
+    def test_expect_is_skipped_when_off(self):
+        c = Clock()
+        audio = FakeAudio(c, [(0.0, [ep("pad", PAD1)])])
+        p = primer(audio, c, enabled=lambda: False)
+        p.expect("d42f")
+        self.assertEqual(p._before, {})
+
     def test_nothing_appears_nothing_primed(self):
         c = Clock()
         audio = FakeAudio(c, [(0.0, [ep("r", "Speakers (Realtek(R) Audio)")])])

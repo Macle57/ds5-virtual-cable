@@ -421,6 +421,8 @@ class TrayApp:
             on_master_changed=self._persist_master,
             on_port_assigned=self._persist_port,
             on_hide_changed=self._persist_hide,
+            on_starting=(self.primer.expect if self.primer is not None
+                         else None),
             on_bridged=(self.primer.schedule if self.primer is not None
                         else None))
         self._snap = self.mgr.snapshot()

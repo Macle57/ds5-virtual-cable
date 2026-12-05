@@ -967,6 +967,7 @@ class BridgeManager:
                  on_master_changed=None,
                  on_port_assigned=None,
                  on_hide_changed=None,
+                 on_starting=None,
                  on_bridged=None,
                  use_job: bool = True):
         # 3240 is usbipd-win's. Refuse it as a base rather than silently
@@ -1034,6 +1035,12 @@ class BridgeManager:
         #: on it. Runs on whichever thread called `start()`, so it must return
         #: at once; anything slow belongs on its own thread.
         self.on_bridged = on_bridged or (lambda s: None)
+        #: Called with the serial just before a child is started, on the
+        #: starting thread, which is about to wait seconds for the attach. The
+        #: auto-prime takes its "speakers active before this pad" snapshot
+        #: here (`AutoPrimer.expect`), so an endpoint Windows builds faster
+        #: than the child reports "attached" is still told apart.
+        self.on_starting = on_starting or (lambda s: None)
 
         self._child_command = child_command or (
             lambda serial, port: default_child_command(
@@ -1333,6 +1340,10 @@ class BridgeManager:
                 # The new child re-hides and re-owns the journal record; the
                 # cloak is no longer this manager's to keep or release.
                 self._kept_cloaks.discard(serial)
+            try:
+                self.on_starting(serial)
+            except Exception:  # noqa: BLE001
+                log.exception("the starting-pad hook failed for %s", serial)
             b.start()
             ok = b.wait_ready()
         except Exception as e:  # noqa: BLE001

@@ -1864,6 +1864,31 @@ class TestOnBridged(_Base):
             FakeBridge.wait_ready = orig
         self.assertEqual(seen, [])
 
+    def test_on_starting_runs_before_the_child_starts(self):
+        order = []
+        orig = FakeBridge.start
+
+        def start(bridge):
+            order.append(("child", bridge.serial))
+            return orig(bridge)
+
+        FakeBridge.start = start
+        try:
+            m = self.make(on_starting=lambda s: order.append(("hook", s)),
+                          on_bridged=lambda s: order.append(("up", s)))
+            self.assertTrue(m.start(A))
+            self.assertTrue(m.start(A))          # already up: no new attach
+        finally:
+            FakeBridge.start = orig
+        self.assertEqual(order, [("hook", A), ("child", A), ("up", A)])
+
+    def test_a_raising_starting_hook_does_not_fail_the_start(self):
+        def boom(serial):
+            raise RuntimeError("audio stack on fire")
+
+        m = self.make(on_starting=boom)
+        self.assertTrue(m.start(A))
+
     def test_a_raising_hook_does_not_fail_the_start(self):
         def boom(serial):
             raise RuntimeError("audio stack on fire")

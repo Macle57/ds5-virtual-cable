@@ -167,9 +167,37 @@ class AutoPrimer:
         self._start_thread = start_thread or self._thread
         #: Two pads bridged in the same second each get a run; their opens
         #: take turns rather than racing each other through the audio service.
+        #: Held only around one open, never across a retry's pause.
+        self._open_lock = threading.Lock()
+        #: Guards the bookkeeping below.
         self._lock = threading.Lock()
+        #: serial -> the active DualSense speakers seen just BEFORE that pad's
+        #: virtual device was attached (`expect`). An endpoint quicker than
+        #: the bridge's "attached" report is then still recognised as new.
+        self._before: dict[str, set] = {}
+        #: Endpoints a run in progress has taken as its pad's. Two runs in
+        #: flight at once must not both settle for the first endpoint to
+        #: appear and leave the second pad's unprimed.
+        self._claimed: set = set()
+        self._runs = 0
 
-    # -- the hook ----------------------------------------------------------
+    # -- the hooks ---------------------------------------------------------
+
+    def expect(self, serial: str = "") -> None:
+        """The manager's `on_starting` hook: called just before a pad's
+        virtual device is attached. Remembers which DualSense speakers are
+        active already, so `run` can tell the new one from them however fast
+        Windows builds it. One endpoint enumeration, on the starting thread,
+        which is about to wait seconds for the attach anyway. Never raises.
+        """
+        try:
+            if not self._enabled():
+                return
+            ids = {e.id for e in self._speakers()}
+            with self._lock:
+                self._before[serial] = ids
+        except Exception:  # noqa: BLE001
+            log.debug("speaker snapshot before bridging failed", exc_info=True)
 
     def schedule(self, serial: str = "") -> bool:
         """The manager's `on_bridged` hook. Returns at once; never raises.
@@ -212,44 +240,56 @@ class AutoPrimer:
         -> the ids of the endpoints that were opened successfully.
 
         "The new pad's speaker" is an active DualSense endpoint that was NOT
-        active when this run began: the bridge has just attached a device,
-        so its endpoint is the one that turns up. With a second pad already
-        bridged, that keeps this run from settling for the other pad's
-        endpoint. If nothing new turns up in `wait_s` -- the endpoint was
-        quicker than the bridge's "attached" report, or Windows reused it --
+        active before the pad was attached (`expect`'s snapshot; without one,
+        when this run began), and that no other run in flight has already
+        taken. With a second pad already bridged, that keeps this run from
+        settling for the other pad's endpoint, and with two coming up at
+        once, each run gets its own. If nothing new turns up in `wait_s`,
         every active DualSense speaker is primed instead; opening a warm one
         again costs a few hundred milliseconds of silence.
         """
         who = serial or "the new pad"
-        before = {e.id for e in self._speakers()}
-        deadline = self.clock() + self.wait_s
-        while True:
-            now = self._speakers()
-            new = [e for e in now if e.id not in before]
-            if new:
-                targets = new
-                break
-            if self.clock() >= deadline:
-                targets = now
-                break
-            self.sleep(self.poll_s)
+        with self._lock:
+            before = self._before.pop(serial, None)
+            self._runs += 1
+        try:
+            if before is None:
+                before = {e.id for e in self._speakers()}
+            deadline = self.clock() + self.wait_s
+            while True:
+                now = self._speakers()
+                with self._lock:
+                    new = [e for e in now if e.id not in before
+                           and e.id not in self._claimed]
+                    self._claimed.update(e.id for e in new)
+                if new:
+                    targets = new
+                    break
+                if self.clock() >= deadline:
+                    targets = now
+                    break
+                self.sleep(self.poll_s)
+            return self._prime_targets(targets, bool(new), who)
+        finally:
+            with self._lock:
+                self._runs -= 1
+                if not self._runs:
+                    self._claimed.clear()
+
+    def _prime_targets(self, targets: list, fresh: bool, who: str) -> list:
         if not targets:
             log.info("no DualSense speaker became active within %gs of "
                      "bridging %s -- nothing to prime", self.wait_s, who)
             return []
-        if new and self.settle_s > 0:
+        if fresh and self.settle_s > 0:
             self.sleep(self.settle_s)
-        primed = []
-        with self._lock:
-            for ep in targets:
-                if self._prime_one(ep, who):
-                    primed.append(ep.id)
-        return primed
+        return [ep.id for ep in targets if self._prime_one(ep, who)]
 
     def _prime_one(self, ep, who: str) -> bool:
         for attempt in range(1, self.attempts + 1):
             try:
-                out = self.audio.prime(ep.id, self.hold_s)
+                with self._open_lock:
+                    out = self.audio.prime(ep.id, self.hold_s)
             except Exception as e:  # noqa: BLE001
                 out = PrimeOutcome(False, None, repr(e))
             if out.ok:
@@ -288,6 +328,9 @@ if sys.platform == "win32":
     _AUDCLNT_BUFFERFLAGS_SILENT = 0x2
 
     class _WAVEFORMATEX(ctypes.Structure):
+        # mmreg.h packs it to 1: 18 bytes. Unpacked, ctypes makes it 20 and
+        # reads two bytes past a plain WAVEFORMATEX's allocation.
+        _pack_ = 1
         _fields_ = (("wFormatTag", wintypes.WORD), ("nChannels", wintypes.WORD),
                     ("nSamplesPerSec", wintypes.DWORD),
                     ("nAvgBytesPerSec", wintypes.DWORD),
@@ -337,7 +380,7 @@ if sys.platform == "win32":
                             ctypes.byref(client))
                         m(client, 8, ctypes.POINTER(ctypes.c_void_p))(
                             client, ctypes.byref(fmt))
-                        wf = ctypes.cast(fmt, ctypes.POINTER(_WAVEFORMATEX))[0]
+                        wf = ctypes.cast(fmt, ctypes.POINTER(_WAVEFORMATEX)).contents
                         shape = f"{wf.nChannels} ch {wf.nSamplesPerSec} Hz"
                         t0 = time.perf_counter()
                         m(client, 3, ctypes.c_int, wintypes.DWORD,
