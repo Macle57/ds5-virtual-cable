@@ -545,6 +545,32 @@ def _doctor_visibility(HH, cfg) -> int:
     return len(stuck)
 
 
+def _auto_primer():
+    """The speaker auto-prime for a manager, or None (audio_prime.py).
+
+    Only where a MANAGER runs: `cmd_run` is also what every tray child runs,
+    and priming there as well would open the endpoint twice per bridge-up.
+    `audio_auto_prime` is read from config.json at every bridge-up, so the
+    dashboard's switch applies without a restart, as it does in the tray.
+    """
+    from . import config as K
+
+    def enabled() -> bool:
+        try:
+            return bool(K.load().audio_auto_prime)
+        except Exception:  # noqa: BLE001
+            return True
+
+    try:
+        from . import audio_prime as AP
+
+        return AP.AutoPrimer(enabled=enabled)
+    except Exception:  # noqa: BLE001
+        logging.getLogger("ds5app.cli").exception(
+            "the speaker auto-prime is unavailable")
+        return None
+
+
 def cmd_run_all(args) -> int:
     """Every connected controller, one child process and one port each.
 
@@ -575,6 +601,7 @@ def cmd_run_all(args) -> int:
     except Exception:  # noqa: BLE001
         logging.getLogger("ds5app.cli").exception(
             "could not start the telemetry hub")
+    primer = _auto_primer()
     mgr = MG.BridgeManager(base_port=args.port, usbip_exe=args.usbip,
                            audio_target=args.audio_target,
                            hide_bluetooth={s: cc.hide_bluetooth
@@ -585,7 +612,9 @@ def cmd_run_all(args) -> int:
                                         or cfg.hidhide_cli),
                            linger_s=cfg.disconnect_linger.linger_s(),
                            telemetry_port=(hub.port if hub else None),
-                           on_event=ev)
+                           on_event=ev,
+                           on_starting=(primer.expect if primer else None),
+                           on_bridged=(primer.schedule if primer else None))
     if hub is not None:
         try:
             dash = DB.DashboardServer(hub=hub, snapshot_fn=mgr.snapshot,

@@ -641,6 +641,22 @@ class UpdateAutoInstallTests(unittest.TestCase):
 
 
 
+class AudioAutoPrimeTests(unittest.TestCase):
+    """`audio_auto_prime` (audio_prime.py): on by default, round-trips,
+    tolerates a hand-edited value."""
+
+    def test_default_and_round_trip(self):
+        self.assertTrue(CFG.Config().audio_auto_prime)
+        cfg = CFG.Config.from_dict({"audio_auto_prime": False})
+        self.assertFalse(cfg.audio_auto_prime)
+        self.assertFalse(CFG.Config.from_dict(cfg.to_dict()).audio_auto_prime)
+        self.assertIn("audio_auto_prime", CFG.Config().to_dict())
+        self.assertNotIn("audio_auto_prime", cfg.extra)
+
+    def test_garbage_is_the_default(self):
+        self.assertTrue(CFG.Config.from_dict({"audio_auto_prime": "maybe"}).audio_auto_prime)
+
+
 class DisconnectLingerTests(_Temp):
     """`disconnect_linger`: keep the virtual controller connected for a while
     after the pad disconnects. Off by default (the manager then behaves exactly

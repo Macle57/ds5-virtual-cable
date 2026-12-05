@@ -52,6 +52,9 @@ export default function BridgingSection() {
       <Row label="Hide a new controller's Bluetooth pad by default" keyName="hide_bluetooth_default" root="" help={HELP.hide_bluetooth_default}>
         <Toggle path={["hide_bluetooth_default"]} />
       </Row>
+      <Row label="Wake the pad's speaker after bridging (for HD haptics)" keyName="audio_auto_prime" root="" help={HELP.audio_auto_prime}>
+        <Toggle path={["audio_auto_prime"]} dflt />
+      </Row>
       <Row label="Keep the controller connected after it disconnects" keyName="disconnect_linger.enabled" root="" help={HELP.disconnect_linger}>
         <Toggle path={["disconnect_linger", "enabled"]} />
       </Row>
