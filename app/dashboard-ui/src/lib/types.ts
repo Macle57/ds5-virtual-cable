@@ -57,12 +57,14 @@ export interface Controller {
   // removed (studio), pad = only the pad's own speaker, idle/on/degraded = voice chat
   echo?: "off" | "pad" | "idle" | "on" | "degraded" | null;
   echo_note?: string;                        // degraded: why; on: "cancelling <speakers>"
+  linger_left_s?: number | null;             // offline, virtual pad held for its return: seconds left (disconnect_linger)
   last_event?: string;
   telemetry?: Telemetry;
 }
 
 export interface Aggregate {
   present?: number; bridges?: number; running?: number; degraded?: number;
+  lingering?: number;                        // the subset of `degraded` waiting to reconnect
   attached?: number; reports_per_s?: number; errors?: number;
   master_enabled?: boolean;
 }

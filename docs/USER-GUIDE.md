@@ -227,6 +227,27 @@ That is the right thing to do when a game already supports a DualSense properly
 over Bluetooth, or when a launcher gets confused by seeing two pads. Tick it
 again when you want the wired features back.
 
+#### Optional: keeping the controller connected while it is switched off
+
+Normally, a few seconds after you switch a controller off (or it loses its
+Bluetooth link), its virtual wired controller is unplugged too, and the game
+sees the controller go. Some games then stop at a "reconnect your controller"
+screen, or hand the controller a new player slot when it comes back.
+
+If you would rather the game never noticed, open the dashboard's **Settings →
+Bridging & tray** and turn on **Keep the controller connected after it
+disconnects**, then pick how long to wait in **Wait for it to come back for**
+(2 minutes to start with; anything from 5 seconds to an hour). While a
+controller is away its virtual one stays plugged in, holding still, and the
+tray and the dashboard say **waiting to reconnect** with the time left. Switch
+the controller back on in time and it carries on as the same controller. If
+the time runs out, it is unplugged exactly as it would have been without the
+setting.
+
+It is off by default, applies to every controller, and takes effect as soon as
+you save. In `config.json` it is `"disconnect_linger": {"enabled": true,
+"seconds": 120}`.
+
 #### The microphone: what it removes, and how loud it is
 
 The pad's microphone works like a wired pad's: in Windows it is
@@ -420,6 +441,7 @@ drain faster than a cable ever would. Charge between sessions.
 | **I ticked "Hide Bluetooth pad" and nothing happened** | either HidHide is not installed, or the game was already running | `ds5bridge doctor` says which. HidHide cannot hide a device from a program that already has it open — close the game, then start it again. |
 | **"NOT hiding: this program is not on HidHide's whitelist"** | ds5bridge refused to hide, because it could not confirm it would still be able to read the controller itself | Deliberate, and the safe outcome: hiding a pad it cannot open would leave you with no working controller at all. Run `ds5bridge doctor` and read the `granting` row; `python app\tools\hidhide_verify.py` gives the full diagnosis. |
 | **Controller works, but no haptics or triggers** | the game is using the Bluetooth device, not the virtual wired one | See the row above. |
+| **No haptics in Genshin Impact (or another game on Sony's pad library), but they work after you click Test on the controller in the Sound control panel** | the game opens the controller's speaker once at start-up, and the very first open after the pad connects is too slow for it | Leave **Wake the pad's speaker after bridging** on (the default). See "Haptics need the speaker opened once" below. |
 | **Your voice chat hears the game** | the microphone is in Pad only or Studio, or the bridge has not heard that speaker yet | Tray → **Microphone → Voice chat**. The bridge needs a few seconds of sound from a new speaker before it can remove it; the dashboard's status card says if its canceller is not working. |
 | **Friends can barely hear you** | the Windows input level for the pad's mic is low | **Settings → System → Sound → Input**, pick **Headset Microphone (DualSense Wireless Controller)** and raise **Input volume** (about 65 % is normal, 100 % is +48 dB). |
 | **Sound comes out of the controller speaker when you did not want it** | Windows picked the virtual DualSense as the default playback device | **Settings → System → Sound → Output**, choose your usual speakers. |
@@ -437,6 +459,37 @@ again by itself, typically well under a second later. Nothing to click.
 (That is deliberate. Making the virtual device disappear instead would drop most
 games straight to a "please reconnect your controller" screen, and some of them
 do not recover cleanly when it comes back.)
+
+How long it waits is the catch: on its own, ds5bridge decides after a few
+seconds that a controller which is not answering has been switched off, and
+unplugs the virtual one. To have it wait longer, turn on **Keep the controller
+connected after it disconnects** (see "Using it").
+
+### Haptics need the speaker opened once
+
+On a wired DualSense, HD haptics are audio: the game plays them into the
+controller's four-channel speaker device ("Speakers (DualSense Wireless
+Controller)" in the Sound control panel). Games built on Sony's own pad
+library — Genshin Impact is the one that was reported — open that device
+**once**, while they set the controller up, and do not try again. The first
+time anything opens it after the pad connects, Windows has to wake the
+virtual USB device and start its audio stream, and that takes long enough
+that the game gives up and runs with no haptics at all. The second open is
+quick. You could see this by hand: click **Test** on the controller's
+speaker in the Sound control panel (even cancelling it straight away), then
+start the game, and the haptics worked.
+
+ds5bridge now does that click for you. A second or two after a controller is
+bridged — and again every time it reconnects, because Windows builds a fresh
+speaker device each time — it opens the speaker, plays under half a second of
+silence and closes it. You hear and feel nothing. The tray log says
+`primed the speaker endpoint 'Speakers (2- DualSense Wireless Controller)'`
+when it happens.
+
+It is on by default. To turn it off, untick **Wake the pad's speaker after
+bridging** in the dashboard, or put `"audio_auto_prime": false` in your
+`config.json`. A game started in the first couple of seconds after the pad
+connects can still beat it; give it a moment.
 
 ---
 

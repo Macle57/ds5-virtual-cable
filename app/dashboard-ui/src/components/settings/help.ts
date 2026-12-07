@@ -6,6 +6,9 @@ export const HELP: Record<string, string> = {
   master_enabled: "The tray's master switch. Off, every bridge stops and the pads go back to being plain Bluetooth controllers; on, enabled pads are bridged again as they are found.",
   auto_bridge_new: "A DualSense this app has never seen is bridged the moment it pairs. Off, a new pad waits until you enable it here or in the tray.",
   hide_bluetooth_default: "What a NEW controller's 'hide' switch starts as: hide its Bluetooth pad from games and Steam while it is bridged, so only the virtual wired pad is seen (no doubled controller). Existing pads keep their own switch below.",
+  audio_auto_prime: "Right after a pad is bridged, open its speaker once, silently, for under half a second: the Sound control panel's Test button, clicked for you. Games built on Sony's pad library (Genshin Impact, for one) open the speaker once at start-up for HD haptics and give up when that first open of a freshly connected pad is slow, so they run with no haptics; after this, their open finds it ready. Off, a game that needs it gets haptics only if something else (the Test button, any sound) has used the pad's speaker since it connected.",
+  disconnect_linger: "When a pad is switched off or loses its Bluetooth link, keep its virtual wired pad plugged in for a while, holding still, instead of unplugging it a few seconds later. Switch the pad back on in time and it carries on as the same controller: the game never sees it leave, so no 'reconnect your controller' screen and no new player slot. When the time runs out it is unplugged as usual. Applies to every controller.",
+  disconnect_linger_seconds: "How long to wait for the pad to come back, from 5 seconds to an hour. While it waits, the tray and this page say 'waiting to reconnect' with the time left.",
   ctrl_enabled: "Bridge this controller: run a virtual wired pad for it whenever it is connected. Off, the pad stays a plain Bluetooth controller.",
   mic_mode: "What is removed from this pad's microphone. Voice chat (the default) removes everything this PC plays, so a voice chat does not hear your game back: the pad's own speaker (by the controller itself) and any other speaker the PC drives that the pad can hear, such as a TV or desktop speakers (by the bridge, once it has heard that speaker in the mic). Pad only removes just the pad's own speaker and leaves the PC's other speakers in, for when you want people to hear the music or the TV. Studio removes nothing: the mic is sent exactly as the pad hears it, its own speaker included, for recording or for software that does its own echo cancellation. In every mode people and other devices in the room are kept, and headphones are never touched. Applies to a running bridge within a couple of seconds; the tray's Microphone menu sets it for every controller at once.",
   ctrl_hide: "Hide this controller's Bluetooth pad (HidHide) while it is bridged, so games and Steam see only the virtual wired one. The pill beside it says whether the hide is actually in effect right now.",
@@ -126,6 +129,7 @@ export const GLOBAL_FIELDS: [string, string, "bool" | "number" | "string"][] = [
   ["autostart_on_login", "Start at login", "bool"],
   ["auto_bridge_new", "Bridge new controllers automatically", "bool"],
   ["hide_bluetooth_default", "Hide new controllers' Bluetooth pad", "bool"],
+  ["audio_auto_prime", "Wake the pad's speaker after bridging", "bool"],
   ["update_check", "Check for updates", "bool"],
   ["update_auto_install", "Ask to install updates", "bool"],
   ["port_base", "First usbip TCP port", "number"],
@@ -158,7 +162,7 @@ export const CTRL_FIELDS: [string, string, "bool" | "number" | "string" | "choic
   ["mic_mode", "Microphone", "mic"],
   ["port", "usbip TCP port (leave blank for automatic)", "number"],
 ];
-export const KNOWN_GLOBAL = new Set([...GLOBAL_FIELDS.map((f) => f[0]), "controllers", "input", "notifications"]);
+export const KNOWN_GLOBAL = new Set([...GLOBAL_FIELDS.map((f) => f[0]), "controllers", "input", "notifications", "disconnect_linger"]);
 /* echo_cancel: the bool mic_mode replaced; the backend drops it on load. */
 export const KNOWN_CTRL = new Set([...CTRL_FIELDS.map((f) => f[0]), "echo_cancel"]);
 export const KNOWN_INPUT = new Set(["enabled", "chord_button", "chords", "actions", "macros",
